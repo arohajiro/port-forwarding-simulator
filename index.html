@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ポートフォワーディング・シミュレーター</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap');
+
+        :root {
+            --bg-color: #1a1b1e;
+            --panel-bg: #141518;
+            --control-bg: #222327;
+            --text-main: #e0e0e0;
+            --text-muted: #888;
+            --host-color: #4a90e2;
+            --nat-color: #f5a623;
+            --vm-color: #7ed321;
+            --line-color: #444;
+            --success-color: #7ed321;
+            --error-color: #d0021b;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1000px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        /* Header */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            padding: 10px 0;
+        }
+
+        .title-area h1 {
+            font-size: 24px;
+            font-weight: 500;
+            margin-bottom: 8px;
+            color: #fff;
+        }
+
+        .title-area p {
+            font-size: 14px;
+            color: var(--text-muted);
+        }
+
+        .status-area {
+            display: flex;
+            gap: 30px;
+            text-align: left;
+        }
+
+        .status-item {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .status-label {
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        .status-value {
+            font-size: 18px;
+            font-weight: 600;
+            color: #fff;
+        }
+
+        /* Main Display */
+        .display-panel {
+            background-color: var(--panel-bg);
+            border-radius: 16px;
+            padding: 60px 40px;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            min-height: 350px;
+        }
+
+        /* Network Path (Line) */
+        .network-path {
+            position: absolute;
+            top: 45%;
+            left: 15%;
+            width: 70%;
+            height: 2px;
+            border-top: 2px dashed var(--line-color);
+            z-index: 1;
+        }
+
+        /* Objects */
+        .node {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            z-index: 2;
+            width: 150px;
+        }
+
+        .icon {
+            width: 80px;
+            height: 80px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        
+        .icon svg {
+            width: 100%;
+            height: 100%;
+        }
+
+        .host { color: var(--host-color); }
+        .nat { color: var(--nat-color); }
+        .vm { color: var(--vm-color); }
+
+        .tag {
+            border: 1px solid #fff;
+            border-radius: 20px;
+            padding: 4px 16px;
+            font-size: 12px;
+            font-weight: 500;
+            margin-bottom: 8px;
+            background: rgba(0,0,0,0.5);
+        }
+
+        .sub-label {
+            font-size: 14px;
+            color: var(--text-muted);
+            text-align: center;
+        }
+
+        /* Packet Animation */
+        .packet-container {
+            position: absolute;
+            top: -7px;
+            left: 0;
+            width: 16px;
+            height: 16px;
+            opacity: 0;
+            transform: translateX(-50%);
+            transition: left 1s ease-in-out, opacity 0.2s;
+            z-index: 5;
+        }
+
+        .packet-label {
+            position: absolute;
+            top: -24px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 13px;
+            font-weight: 700;
+            color: #fff;
+            white-space: nowrap;
+        }
+
+        .packet-dot {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            background-color: var(--host-color);
+            color: var(--host-color);
+            box-shadow: 0 0 10px currentColor;
+            transition: background-color 0.3s, box-shadow 0.3s, color 0.3s;
+        }
+
+        /* Controls */
+        .controls-panel {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-top: 10px;
+        }
+
+        .control-group {
+            background-color: var(--control-bg);
+            padding: 15px 20px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .control-group.full {
+            grid-column: 1 / -1;
+            justify-content: center;
+            background: transparent;
+            padding: 0;
+        }
+
+        .control-label {
+            font-size: 14px;
+            width: 180px;
+            color: var(--text-muted);
+        }
+
+        input[type=range] {
+            flex-grow: 1;
+            appearance: none;
+            background: #333;
+            height: 6px;
+            border-radius: 3px;
+            outline: none;
+        }
+
+        input[type=range]::-webkit-slider-thumb {
+            appearance: none;
+            width: 16px;
+            height: 24px;
+            background: #8ab4f8;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        .port-display {
+            background-color: transparent;
+            border: 1px solid var(--line-color);
+            border-radius: 20px;
+            padding: 4px 16px;
+            font-family: monospace;
+            font-size: 16px;
+            min-width: 70px;
+            text-align: center;
+            color: #fff;
+        }
+
+        .btn-execute {
+            background-color: #3b3c40;
+            color: #fff;
+            border: none;
+            padding: 15px 40px;
+            font-size: 16px;
+            font-weight: 600;
+            border-radius: 30px;
+            cursor: pointer;
+            transition: all 0.2s;
+            width: 100%;
+            max-width: 400px;
+        }
+
+        .btn-execute:hover {
+            background-color: #4b4c50;
+            transform: scale(1.02);
+        }
+
+        .btn-execute:active {
+            transform: scale(0.98);
+        }
+
+        /* Message Overlay */
+        .message-toast {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 10px 24px;
+            border-radius: 30px;
+            font-weight: bold;
+            font-size: 14px;
+            opacity: 0;
+            transition: opacity 0.3s, top 0.3s;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .message-toast.show {
+            opacity: 1;
+            top: 40px;
+        }
+
+        .msg-success { background: rgba(126, 211, 33, 0.2); border: 1px solid var(--success-color); color: var(--success-color); }
+        .msg-error { background: rgba(208, 2, 27, 0.2); border: 1px solid var(--error-color); color: var(--error-color); }
+
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <!-- Header area -->
+        <div class="header">
+            <div class="title-area">
+                <h1>ポートフォワーディング・シミュレーター</h1>
+                <p>ポート番号が一致することで、初めて仮想マシン内の正しい入口(22番)に辿り着けます</p>
+            </div>
+            <div class="status-area">
+                <div class="status-item">
+                    <span class="status-label">パケット送信先</span>
+                    <span class="status-value" id="status-dest-port">Port 2222</span>
+                </div>
+                <div class="status-item">
+                    <span class="status-label">NAT受信待ち</span>
+                    <span class="status-value" id="status-nat-port">Port 2222</span>
+                </div>
+                <div class="status-item">
+                    <span class="status-label">ステータス</span>
+                    <span class="status-value" id="status-result">待機中</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Animation Display Area -->
+        <div class="display-panel">
+            <div class="message-toast" id="toast"></div>
+            
+            <div class="network-path">
+                <div class="packet-container" id="packet">
+                    <div class="packet-label" id="packet-label">Port: 2222</div>
+                    <div class="packet-dot" id="packet-dot"></div>
+                </div>
+            </div>
+
+            <div class="node host">
+                <div class="icon">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 18c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z"/></svg>
+                </div>
+                <div class="tag">ホストPC</div>
+                <div class="sub-label">TeraTerm</div>
+            </div>
+
+            <div class="node nat">
+                <div class="icon">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 4.9C16 6.06 15.06 7 13.9 7 12.74 7 11.8 6.06 11.8 4.9 11.8 3.74 12.74 2.8 13.9 2.8 15.06 2.8 16 3.74 16 4.9zM20.1 7.8l-1.4-1.4c-1.3 1.3-3 2.1-4.8 2.1s-3.5-.8-4.8-2.1L7.7 7.8C9.3 9.4 11.5 10.4 13.9 10.4s4.6-1 6.2-2.6zM24 11.7l-1.4-1.4c-2.3 2.3-5.4 3.7-8.7 3.7s-6.4-1.4-8.7-3.7L3.8 11.7c2.8 2.8 6.5 4.5 10.1 4.5s7.3-1.7 10.1-4.5zM20 18v-4h-3v4h-4v-4H9v4H6v-4H3v6h18v-6h-1v4z"/></svg>
+                </div>
+                <div class="tag">VIRTUALBOX NAT</div>
+                <div class="sub-label" id="label-nat-rule">転送設定: 2222 → 22</div>
+            </div>
+
+            <div class="node vm">
+                <div class="icon">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M22 13H2v4h20v-4zm-2 3h-2v-2h2v2zm2-9H2v4h20V7zm-2 3h-2V8h2v2zM2 19h20v4H2v-4zm18 3h-2v-2h2v2zM2 1h20v4H2V1zm18 3h-2V2h2v2z"/></svg>
+                </div>
+                <div class="tag">仮想マシン</div>
+                <div class="sub-label">AlmaLinux (Port 22)</div>
+            </div>
+        </div>
+
+        <!-- Controls Area -->
+        <div class="controls-panel">
+            <div class="control-group">
+                <span class="control-label">送信先ポート (送る側)</span>
+                <input type="range" id="slider-dest" min="2200" max="2250" value="2222">
+                <span class="port-display" id="val-dest">2222</span>
+            </div>
+
+            <div class="control-group">
+                <span class="control-label">NAT設定: ホストポート</span>
+                <input type="range" id="slider-nat-host" min="2200" max="2250" value="2222">
+                <span class="port-display" id="val-nat-host">2222</span>
+            </div>
+
+            <div class="control-group">
+                <span class="control-label">NAT設定: ゲストポート</span>
+                <input type="range" id="slider-nat-guest" min="20" max="80" value="22">
+                <span class="port-display" id="val-nat-guest">22</span>
+            </div>
+
+            <div class="control-group full">
+                <button class="btn-execute" id="btn-execute" onclick="runSimulation()">接続実行</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // DOM Elements
+        const sliderDest = document.getElementById('slider-dest');
+        const sliderNatHost = document.getElementById('slider-nat-host');
+        const sliderNatGuest = document.getElementById('slider-nat-guest');
+        
+        const valDest = document.getElementById('val-dest');
+        const valNatHost = document.getElementById('val-nat-host');
+        const valNatGuest = document.getElementById('val-nat-guest');
+        
+        const statusDestPort = document.getElementById('status-dest-port');
+        const statusNatPort = document.getElementById('status-nat-port');
+        const statusResult = document.getElementById('status-result');
+        const labelNatRule = document.getElementById('label-nat-rule');
+        
+        const packet = document.getElementById('packet');
+        const packetLabel = document.getElementById('packet-label');
+        const packetDot = document.getElementById('packet-dot');
+        const toast = document.getElementById('toast');
+        const btnExecute = document.getElementById('btn-execute');
+
+        // Update labels on slider change
+        function updateLabels() {
+            valDest.textContent = sliderDest.value;
+            valNatHost.textContent = sliderNatHost.value;
+            valNatGuest.textContent = sliderNatGuest.value;
+
+            statusDestPort.textContent = `Port ${sliderDest.value}`;
+            statusNatPort.textContent = `Port ${sliderNatHost.value}`;
+            labelNatRule.textContent = `転送設定: ${sliderNatHost.value} → ${sliderNatGuest.value}`;
+            
+            // Reset status when settings change
+            statusResult.textContent = "待機中";
+            statusResult.style.color = "var(--text-main)";
+            hideToast();
+        }
+
+        sliderDest.addEventListener('input', updateLabels);
+        sliderNatHost.addEventListener('input', updateLabels);
+        sliderNatGuest.addEventListener('input', updateLabels);
+
+        function showMessage(msg, isSuccess) {
+            toast.textContent = msg;
+            toast.className = `message-toast show ${isSuccess ? 'msg-success' : 'msg-error'}`;
+            statusResult.textContent = isSuccess ? "接続成功" : "接続失敗";
+            statusResult.style.color = isSuccess ? "var(--success-color)" : "var(--error-color)";
+        }
+
+        function hideToast() {
+            toast.className = 'message-toast';
+        }
+
+        function runSimulation() {
+            btnExecute.disabled = true;
+            hideToast();
+            statusResult.textContent = "通信中...";
+            statusResult.style.color = "#fff";
+
+            const destPort = parseInt(sliderDest.value);
+            const natHostPort = parseInt(sliderNatHost.value);
+            const natGuestPort = parseInt(sliderNatGuest.value);
+
+            // Setup initial packet state
+            packet.style.transition = "none";
+            packet.style.left = "0%";
+            packet.style.opacity = "1";
+            
+            packetLabel.textContent = `Port: ${destPort}`;
+            packetDot.style.backgroundColor = "var(--host-color)";
+            packetDot.style.color = "var(--host-color)";
+
+            // Force reflow
+            void packet.offsetWidth;
+
+            // Start animation to NAT
+            packet.style.transition = "left 1s ease-in-out";
+            packet.style.left = "50%"; // Position at NAT icon
+
+            setTimeout(() => {
+                // Check Host Port mapping
+                if (destPort !== natHostPort) {
+                    // Match Failed at NAT
+                    packetDot.style.backgroundColor = "var(--error-color)";
+                    packetDot.style.color = "var(--error-color)";
+                    showMessage("送信先ポートとNAT設定のポートが一致しません", false);
+                    setTimeout(resetPacket, 2000);
+                } else {
+                    // Match Success at NAT, proceed to VM
+                    packetDot.style.backgroundColor = "var(--nat-color)";
+                    packetDot.style.color = "var(--nat-color)";
+                    packetLabel.textContent = `Port: ${natGuestPort}`; // Label changes to Guest Port
+                    packet.style.left = "100%"; // Position at VM
+
+                    // Check Guest Port mapping (assuming VM SSH daemon strictly listens on 22)
+                    setTimeout(() => {
+                        if (natGuestPort !== 22) {
+                            // Reached VM, but wrong port
+                            packetDot.style.backgroundColor = "var(--error-color)";
+                            packetDot.style.color = "var(--error-color)";
+                            showMessage(`ゲストポートが ${natGuestPort} で転送されました。(22番が必要です)`, false);
+                        } else {
+                            // Success
+                            packetDot.style.backgroundColor = "var(--success-color)";
+                            packetDot.style.color = "var(--success-color)";
+                            showMessage("ポートフォワーディング成功！SSH接続が確立しました。", true);
+                        }
+                        setTimeout(resetPacket, 3000);
+                    }, 1000);
+                }
+            }, 1000);
+        }
+
+        function resetPacket() {
+            packet.style.opacity = "0";
+            setTimeout(() => {
+                btnExecute.disabled = false;
+            }, 200);
+        }
+
+        // Init
+        updateLabels();
+
+    </script>
+</body>
+</html>
